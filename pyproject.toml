@@ -1,0 +1,92 @@
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "segmentany"
+version = "0.1.0"
+description = "Convert detection annotations to segmentation data automatically"
+authors = [
+    {name = "Your Name", email = "your.email@example.com"}
+]
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+keywords = [
+    "segmentation",
+    "annotation",
+    "yolo",
+    "coco",
+    "sam",
+    "computer-vision",
+    "dataset",
+    "deep-learning",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+
+dependencies = [
+    "segmentor[torch]>=0.1.0",  # Core segmentation engine
+    "numpy>=1.24.0",
+    "pillow>=10.0.0",
+    "opencv-python>=4.8.0",
+    "tqdm>=4.65.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "black>=23.11.0",
+    "isort>=5.12.0",
+    "ruff>=0.1.5",
+    "mypy>=1.7.0",
+]
+docs = [
+    "mkdocs>=1.5.0",
+    "mkdocs-material>=9.4.0",
+]
+all = [
+    "segmentany[dev,docs]",
+]
+
+[project.scripts]
+segmentany = "segmentany.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/tannousgeagea/segmentany"
+Documentation = "https://segmentany.readthedocs.io"
+Repository = "https://github.com/tannousgeagea/segmentany"
+Issues = "https://github.com/tannousgeagea/segmentany/issues"
+
+[tool.setuptools.packages.find]
+include = ["segmentany*"]
+
+[tool.black]
+line-length = 100
+target-version = ['py310']
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.ruff]
+line-length = 100
+select = ["E", "F", "I", "N", "W", "UP"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --cov=segmentany --cov-report=html --cov-report=term"
