@@ -36,7 +36,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "segmentor[torch]>=0.1.0",  # Core segmentation engine
+    "perceptra-seg[torch]>=0.1.1",  # Core segmentation engine
     "numpy>=1.24.0",
     "pillow>=10.0.0",
     "opencv-python>=4.8.0",
