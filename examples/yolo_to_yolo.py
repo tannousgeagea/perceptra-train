@@ -1,7 +1,7 @@
 """Convert YOLO detection to YOLO segmentation."""
 
 from pathlib import Path
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 def main():
     """Convert YOLO format."""

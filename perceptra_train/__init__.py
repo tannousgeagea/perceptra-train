@@ -1,11 +1,11 @@
 """
-SegmentAny - From Boxes to Masks, Automatically
+PerceptraTrain - From Boxes to Masks, Automatically
 ================================================
 
 Convert object detection annotations to segmentation format for training.
 
 Quick Start:
-    >>> from segmentany import DataGenerator
+    >>> from perceptra_train import DataGenerator
     >>> 
     >>> generator = DataGenerator()
     >>> generator.process_dataset(
@@ -23,7 +23,7 @@ Supports:
     - Powered by SAM (Segment Anything Model)
 """
 
-from segmentany.__version__ import (
+from perceptra_train.__version__ import (
     __author__,
     __description__,
     __email__,
@@ -31,7 +31,7 @@ from segmentany.__version__ import (
     __url__,
     __version__,
 )
-from segmentany.generator import DataGenerator
+from perceptra_train.generator import DataGenerator
 
 __all__ = [
     "DataGenerator",

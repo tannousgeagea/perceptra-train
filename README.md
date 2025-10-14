@@ -1,4 +1,4 @@
-# 🎯 SegmentAny
+# 🎯 PerceptraTrain
 
 **From Boxes to Masks, Automatically**
 
@@ -37,7 +37,7 @@ Convert object detection annotations to segmentation format for training
 ## 📦 Installation
 
 ```bash
-pip install segmentany
+pip install perceptra-train
 ```
 
 This automatically installs `segmentor[torch]` as a dependency.
@@ -48,14 +48,14 @@ This automatically installs `segmentor[torch]` as a dependency.
 
 ```bash
 # COCO to COCO
-segmentany --images data/coco/train2017 \
+perceptra-train --images data/coco/train2017 \
            --annotations data/coco/annotations/instances_train2017.json \
            --output data/coco_seg/train2017 \
            --input-format coco \
            --output-format coco
 
 # YOLO to YOLO
-segmentany --images data/yolo/images/train \
+perceptra-train --images data/yolo/images/train \
            --annotations data/yolo/labels/train \
            --output data/yolo_seg/train \
            --input-format yolo \
@@ -65,7 +65,7 @@ segmentany --images data/yolo/images/train \
 ### Python API
 
 ```python
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 # Initialize
 generator = DataGenerator(
@@ -89,7 +89,7 @@ generator.close()
 ### Context Manager (Recommended)
 
 ```python
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 with DataGenerator() as generator:
     generator.process_dataset(
@@ -107,7 +107,7 @@ with DataGenerator() as generator:
 
 ```bash
 # Step 1: Convert detection to segmentation
-segmentany --images datasets/train/images \
+perceptra-train --images datasets/train/images \
            --annotations datasets/train/labels \
            --output datasets/train_seg \
            --input-format yolo \
@@ -121,7 +121,7 @@ yolo segment train data=datasets/train_seg/data.yaml model=yolov8n-seg.pt
 
 ```python
 from ultralytics import YOLO
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 # Run detection model
 detector = YOLO("yolov8n.pt")
@@ -141,7 +141,7 @@ with DataGenerator() as generator:
 ### Batch Processing Multiple Datasets
 
 ```python
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 datasets = ["train", "val", "test"]
 
@@ -161,7 +161,7 @@ with DataGenerator(
 
 ## 🔧 Configuration
 
-### Segmentor Configuration
+### perceptra-train Configuration
 
 ```python
 generator = DataGenerator(
@@ -246,7 +246,7 @@ output_dir/
 
 ## 🔍 Quality Control
 
-SegmentAny automatically:
+PerceptraTrain automatically:
 - ✅ Filters masks by confidence score
 - ✅ Removes tiny masks (noise)
 - ✅ Validates polygon coordinates
@@ -255,7 +255,7 @@ SegmentAny automatically:
 ## 🛠️ Command Line Options
 
 ```bash
-segmentany --help
+PerceptraTrain --help
 
 Options:
   --images DIR              Directory containing images (required)
@@ -293,8 +293,8 @@ Apache 2.0 - See [LICENSE](LICENSE)
 
 ## 📞 Support
 
-- 🐛 Issues: [GitHub Issues](https://github.com/tannousgeagea/segmentany/issues)
-- 💬 Discussions: [GitHub Discussions](https://github.com/tannousgeagea/segmentany/discussions)
+- 🐛 Issues: [GitHub Issues](https://github.com/tannousgeagea/PerceptraTrain/issues)
+- 💬 Discussions: [GitHub Discussions](https://github.com/tannousgeagea/PerceptraTrain/discussions)
 - 📧 Email: support@example.com
 
 ---
@@ -303,7 +303,7 @@ Apache 2.0 - See [LICENSE](LICENSE)
 
 **Made with ❤️ for the Computer Vision community**
 
-[⭐ Star on GitHub](https://github.com/tannousgeagea/segmentany) • [📦 PyPI](https://pypi.org/project/segmentany/)
+[⭐ Star on GitHub](https://github.com/tannousgeagea/PerceptraTrain) • [📦 PyPI](https://pypi.org/project/PerceptraTrain/)
 
 </div>
 ```

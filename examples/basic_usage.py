@@ -1,11 +1,11 @@
-"""Basic usage example for SegmentAny."""
+"""Basic usage example for PerceptraTrain."""
 
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 def main():
     """Basic example."""
     
-    print("SegmentAny - Basic Usage Example")
+    print("PerceptraTrain - Basic Usage Example")
     print("=" * 60)
     
     # Initialize generator

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 
 @pytest.fixture

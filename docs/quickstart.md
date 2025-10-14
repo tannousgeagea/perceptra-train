@@ -3,7 +3,7 @@
 ## Installation
 
 ```bash
-pip install segmentany
+pip install perceptra-train
 ```
 
 ## Basic Usage
@@ -11,7 +11,7 @@ pip install segmentany
 ### 1. Command Line
 
 ```bash
-segmentany --images data/images \\
+perceptra-train --images data/images \\
            --annotations data/annotations.json \\
            --output output \\
            --input-format coco \\
@@ -21,7 +21,7 @@ segmentany --images data/images \\
 ### 2. Python API
 
 ```python
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 with DataGenerator() as generator:
     stats = generator.process_dataset(

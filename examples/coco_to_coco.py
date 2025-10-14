@@ -1,7 +1,7 @@
 """Convert COCO detection to COCO segmentation."""
 
 from pathlib import Path
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 def main():
     """Convert COCO format."""

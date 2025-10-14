@@ -1,12 +1,12 @@
 
-MANIFEST_CONTENT = """# Include important files in distribution
+# Include important files in distribution
 include README.md
 include LICENSE
 include pyproject.toml
 include setup.py
 
 # Include package data
-recursive-include segmentany *.py
+recursive-include PerceptraTrain *.py
 recursive-include examples *.py
 
 # Exclude unnecessary files
@@ -15,4 +15,3 @@ recursive-exclude * *.py[co]
 recursive-exclude tests *
 recursive-exclude .github *
 exclude .gitignore
-"""

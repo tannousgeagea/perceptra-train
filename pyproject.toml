@@ -3,7 +3,7 @@ requires = ["setuptools>=65.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "segmentany"
+name = "perceptra-train"
 version = "0.1.0"
 description = "Convert detection annotations to segmentation data automatically"
 authors = [
@@ -58,20 +58,20 @@ docs = [
     "mkdocs-material>=9.4.0",
 ]
 all = [
-    "segmentany[dev,docs]",
+    "perceptra-train[dev,docs]",
 ]
 
 [project.scripts]
-segmentany = "segmentany.cli:main"
+perceptra-train = "perceptra_train.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/tannousgeagea/segmentany"
-Documentation = "https://segmentany.readthedocs.io"
-Repository = "https://github.com/tannousgeagea/segmentany"
-Issues = "https://github.com/tannousgeagea/segmentany/issues"
+Homepage = "https://github.com/tannousgeagea/perceptra-train"
+Documentation = "https://perceptra-train.readthedocs.io"
+Repository = "https://github.com/tannousgeagea/perceptra-train"
+Issues = "https://github.com/tannousgeagea/perceptra-train/issues"
 
 [tool.setuptools.packages.find]
-include = ["segmentany*"]
+include = ["perceptra_train*"]
 
 [tool.black]
 line-length = 100
@@ -89,4 +89,4 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-addopts = "-v --cov=segmentany --cov-report=html --cov-report=term"
+addopts = "-v --cov=perceptra-train --cov-report=html --cov-report=term"

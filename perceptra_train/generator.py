@@ -1,4 +1,4 @@
-"""Main data generator for SegmentAny."""
+"""Main data generator for PerceptraTrain."""
 
 import json
 import logging
@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
-from segmentor import Segmentor
+from perceptra_seg import Segmentor
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ class DataGenerator:
             "precision": "fp16",
         }
         
-        logger.info("Initializing SegmentAny DataGenerator...")
+        logger.info("Initializing PerceptraTrain DataGenerator...")
         self.segmentor = Segmentor(**config)
         self.segmentor.warmup()
         
@@ -99,8 +99,8 @@ class DataGenerator:
             >>> print(f"Processed {stats['total_images']} images")
             >>> print(f"Generated {stats['successful_masks']} masks")
         """
-        from segmentany.converters.coco import COCOConverter
-        from segmentany.converters.yolo import YOLOConverter
+        from perceptra_train.converters.coco import COCOConverter
+        from perceptra_train.converters.yolo import YOLOConverter
         
         images_dir = Path(images_dir)
         annotations_path = Path(annotations_path)
@@ -180,7 +180,7 @@ class DataGenerator:
                 
                 # Save visualization
                 if save_visualizations:
-                    from segmentany.utils.visualization import save_visualization
+                    from perceptra_train.utils.visualization import save_visualization
                     
                     vis_path = vis_dir / f"{image_path.stem}_seg.jpg"
                     save_visualization(image, image_results, vis_path)

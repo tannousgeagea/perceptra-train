@@ -1,7 +1,7 @@
 """Batch processing with custom settings."""
 
 from pathlib import Path
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 def process_custom_dataset(
     name: str,

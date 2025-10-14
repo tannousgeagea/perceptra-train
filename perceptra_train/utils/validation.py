@@ -1,4 +1,4 @@
-"""Validation utilities for SegmentAny."""
+"""Validation utilities for PerceptraTrain."""
 
 from pathlib import Path
 from typing import Any

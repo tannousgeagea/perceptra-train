@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from segmentany.converters.coco import COCOConverter
-from segmentany.converters.yolo import YOLOConverter
+from perceptra_train.converters.coco import COCOConverter
+from perceptra_train.converters.yolo import YOLOConverter
 
 
 def test_coco_converter_load():

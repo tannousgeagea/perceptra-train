@@ -1,9 +1,9 @@
-"""Command-line interface for SegmentAny."""
+"""Command-line interface for PerceptraTrain."""
 
 import argparse
 import logging
 
-from segmentany import DataGenerator
+from perceptra_train import DataGenerator
 
 logging.basicConfig(
     level=logging.INFO,
@@ -14,18 +14,18 @@ logging.basicConfig(
 def main() -> None:
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="SegmentAny: Convert detection annotations to segmentation",
+        description="PerceptraTrain: Convert detection annotations to segmentation",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
   # COCO to COCO
-  segmentany --images data/coco/train2017 \\
+  PerceptraTrain --images data/coco/train2017 \\
              --annotations data/coco/annotations/instances_train2017.json \\
              --output data/coco_seg/train2017 \\
              --input-format coco --output-format coco
 
   # YOLO to YOLO
-  segmentany --images data/yolo/images/train \\
+  PerceptraTrain --images data/yolo/images/train \\
              --annotations data/yolo/labels/train \\
              --output data/yolo_seg/train \\
              --input-format yolo --output-format yolo
