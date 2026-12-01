@@ -17,7 +17,7 @@ def run(cfg: dict) -> dict:
 
 
 def read_labels(out: Path, split="train") -> dict[str, list[str]]:
-    return {p.stem: p.read_text().splitlines() for p in (out / "labels" / split).glob("*.txt")}
+    return {p.stem: p.read_text().splitlines() for p in (out / split / "labels").glob("*.txt")}
 
 
 def test_segment_yolo_coco_with_filters(image_dir, tmp_path):
@@ -39,7 +39,7 @@ def test_segment_yolo_coco_with_filters(image_dir, tmp_path):
     vals = np.array(first[1:], float)
     assert vals.min() >= 0 and vals.max() <= 1
 
-    coco = json.loads((out / "annotations" / "train.json").read_text())
+    coco = json.loads((out / "train" / "annotations.json").read_text())
     assert [c["name"] for c in coco["categories"]] == ["waste"]
     assert len(coco["images"]) == 4 and len(coco["annotations"]) == 11
     ann = coco["annotations"][0]
@@ -47,8 +47,8 @@ def test_segment_yolo_coco_with_filters(image_dir, tmp_path):
     assert {i["id"] for i in coco["images"]} == {a["image_id"] for a in coco["annotations"]}
 
     data = yaml.safe_load((out / "data.yaml").read_text())
-    assert data["names"] == {0: "waste"} and data["train"] == "images/train"
-    assert (out / "images" / "train" / "sub__plain_2.png").is_symlink()
+    assert data["names"] == {0: "waste"} and data["train"] == "train/images"
+    assert (out / "train" / "images" / "sub__plain_2.png").is_symlink()
     assert len(list((out / "visualizations").glob("*.jpg"))) == 5
     meta = json.loads((out / "run_meta.json").read_text())
     assert meta["categories"] == ["waste"] and meta["task"] == "segment"
@@ -88,7 +88,7 @@ def test_resume_skips_done_images(image_dir, tmp_path):
         p.close()
     assert stats["images"]["total"] == 5
     assert p.producers[0].producer.calls == 0
-    coco = json.loads((out / "annotations" / "train.json").read_text())
+    coco = json.loads((out / "train" / "annotations.json").read_text())
     assert len(coco["images"]) == 4  # no duplicates after a resumed run
 
 
@@ -104,8 +104,8 @@ def test_shards_then_finalize_equal_single_run(image_dir, tmp_path):
         "manifest.shard0of2.jsonl", "manifest.shard1of2.jsonl"]
     stats = finalize(sharded)
     assert stats == json.loads((single / "stats.json").read_text())
-    a = json.loads((single / "annotations" / "train.json").read_text())
-    b = json.loads((sharded / "annotations" / "train.json").read_text())
+    a = json.loads((single / "train" / "annotations.json").read_text())
+    b = json.loads((sharded / "train" / "annotations.json").read_text())
     assert a["images"] == b["images"] and a["annotations"] == b["annotations"]
     assert read_labels(single) == read_labels(sharded)
 
@@ -164,3 +164,25 @@ def test_yaml_paths_and_overrides(image_dir, tmp_path):
                                             "runtime.batch_size": 16, "output.visualize": 3})
     assert moved.fingerprint() == c.fingerprint()  # location / runtime knobs don't change labels
     assert PipelineConfig.from_yaml(path).fingerprint() != c.fingerprint()
+
+
+@pytest.mark.parametrize("layout", ["split_first", "images_first"])
+def test_layouts_train_ready(image_dir, tmp_path, layout):
+    out = tmp_path / layout
+    cfg = base_config(image_dir, out, layout=layout, formats=["yolo", "coco", "masks"],
+                      split={"train": 0.5, "val": 0.5}, seed=1)
+    run(cfg)
+    data = yaml.safe_load((out / "data.yaml").read_text())
+    for split in ("train", "val"):
+        rel = f"{split}/images" if layout == "split_first" else f"images/{split}"
+        assert data[split] == rel
+        imgs = sorted((out / rel).iterdir())
+        assert imgs
+        for img in imgs:  # Ultralytics' rule: label path = image path with /images/ -> /labels/
+            lbl = Path(str(img).replace("/images/", "/labels/")).with_suffix(".txt")
+            assert lbl.exists(), lbl
+        coco = out / (f"{split}/annotations.json" if layout == "split_first" else f"annotations/{split}.json")
+        names = {i["file_name"] for i in json.loads(coco.read_text())["images"]}
+        assert names == {i.name for i in imgs}  # file_name resolves inside the images dir
+        masks = out / (f"{split}/masks" if layout == "split_first" else f"masks/{split}")
+        assert len(list(masks.glob("*.png"))) == len(imgs)

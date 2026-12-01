@@ -23,8 +23,11 @@ class YOLOWriter(Writer):
         (background negatives; recommended for real-world data such as empty bunkers).
     """
 
-    def __init__(self, out_dir: Path, categories: list[str], task: str, shard_tag: str = "", include_empty: bool = True) -> None:
-        super().__init__(out_dir, categories, task, shard_tag)
+    def __init__(
+        self, out_dir: Path, categories: list[str], task: str, shard_tag: str = "",
+        layout: str = "split_first", include_empty: bool = True,
+    ) -> None:
+        super().__init__(out_dir, categories, task, shard_tag, layout)
         self.include_empty = include_empty
 
     def lines(self, result: ImageResult) -> list[str]:
@@ -50,13 +53,13 @@ class YOLOWriter(Writer):
         lines = self.lines(result)
         if not lines and not self.include_empty:
             return
-        path = self.out_dir / "labels" / result.split / f"{result.frame.record.stem}.txt"
+        path = self.dir(result.split, "labels") / f"{result.frame.record.stem}.txt"
         atomic_write_text(path, "\n".join(lines) + ("\n" if lines else ""))
 
     def finalize(self, splits: list[str]) -> None:
         data = {"path": str(self.out_dir.resolve())}
         for s in splits:
-            data[s] = f"images/{s}"
+            data[s] = self.dir(s, "images").relative_to(self.out_dir).as_posix()
         if "val" not in data and "train" in data:
             data["val"] = data["train"]  # ultralytics requires a val split
         data["names"] = dict(enumerate(self.categories))

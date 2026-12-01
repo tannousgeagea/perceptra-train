@@ -46,6 +46,7 @@ filters:
 output:
   dir: runs/bunker_waste_seg
   task: segment                     # detect | segment
+  layout: split_first               # train/images + train/labels | images_first: images/train + labels/train
   formats:
     - yolo
     - type: coco

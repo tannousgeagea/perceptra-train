@@ -1,9 +1,10 @@
 """COCO detection / instance-segmentation writer (streaming).
 
-Each image appends one JSON line to ``annotations/_parts/{split}{shard}.jsonl``.
+Each image appends one JSON line to ``_parts/coco/{split}{shard}.jsonl``.
 ``finalize`` merges every part (all shards, all resumed runs), de-duplicates by
 file name (last write wins), assigns ids deterministically and writes
-``annotations/{split}.json``. Memory stays flat during the run regardless of size.
+``{split}/annotations.json`` (or ``annotations/{split}.json`` with the
+``images_first`` layout). Memory stays flat during the run regardless of size.
 """
 
 from __future__ import annotations
@@ -33,15 +34,16 @@ class COCOWriter(Writer):
         categories: list[str],
         task: str,
         shard_tag: str = "",
+        layout: str = "split_first",
         mask_format: str = "polygon",
         include_empty: bool = True,
     ) -> None:
-        super().__init__(out_dir, categories, task, shard_tag)
+        super().__init__(out_dir, categories, task, shard_tag, layout)
         if mask_format not in ("polygon", "rle"):
             raise ValueError("mask_format must be 'polygon' or 'rle'")
         self.mask_format = mask_format
         self.include_empty = include_empty
-        self.parts_dir = self.out_dir / "annotations" / "_parts"
+        self.parts_dir = self.out_dir / "_parts" / "coco"
         self._lock = threading.Lock()
         self._handles: dict[str, object] = {}
 
@@ -125,4 +127,9 @@ class COCOWriter(Writer):
                 "annotations": annotations,
                 "categories": categories,
             }
-            atomic_write_text(self.out_dir / "annotations" / f"{split}.json", json.dumps(out))
+            atomic_write_text(self.annotations_path(split), json.dumps(out))
+
+    def annotations_path(self, split: str) -> Path:
+        if self.layout == "split_first":
+            return self.out_dir / split / "annotations.json"  # file_name is relative to {split}/images/
+        return self.out_dir / "annotations" / f"{split}.json"  # file_name is relative to images/{split}/

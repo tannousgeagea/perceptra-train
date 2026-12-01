@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "perceptra-train"
-version = "0.2.0"
+version = "0.3.0"
 description = "Generate training data (YOLO / COCO, detection / segmentation) from combinations of models"
 authors = [
     {name = "Tannous Geagea", email = "tannousgeagea@hotmail.com"}

@@ -45,4 +45,4 @@ def test_process_dataset_coco(temp_dataset):
         )
     assert stats["total_images"] == 3
     assert stats["total_boxes"] == 3
-    assert (temp_dataset["output_dir"] / "annotations" / "train.json").exists()
+    assert (temp_dataset["output_dir"] / "train" / "annotations.json").exists()

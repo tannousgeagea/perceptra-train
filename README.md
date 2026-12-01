@@ -44,6 +44,8 @@ pip install "perceptra-train[coco]"          # pycocotools for compressed RLE
 pip install "perceptra-train[all]"
 ```
 
+> **Breaking change (0.3):** the default output is now split-first (`train/images`, `train/labels`, `train/annotations.json`). To keep the 0.2 layout (`images/train`, `labels/train`, `annotations/train.json`), set `output.layout: images_first`.
+>
 > **Breaking change (0.2):** `perceptra-seg` is no longer a core dependency. Install the `[sam]` extra for `DataGenerator`.
 
 ## ⚡ Quick start
@@ -131,17 +133,24 @@ class MyModel:
 ## 📁 Output
 
 ```
-runs/waste_seg/
-├── images/{train,val}/        # symlinks (link_images: symlink|hardlink|copy|none)
-├── labels/{train,val}/*.txt   # yolo
-├── annotations/{train,val}.json   # coco (+ _parts/ streaming shards)
-├── masks/ semantic/           # masks writer
-├── data.yaml                  # ready for `yolo train data=...`
+runs/waste_seg/                # output.layout: split_first (default)
+├── train/
+│   ├── images/                # symlinks (link_images: symlink|hardlink|copy|none)
+│   ├── labels/*.txt           # yolo
+│   ├── annotations.json       # coco (file_name relative to train/images/)
+│   └── masks/ semantic/       # masks writer
+├── val/ ...
+├── data.yaml                  # train: train/images, val: val/images -> `yolo train data=...`
 ├── visualizations/            # audit images
+├── _parts/                    # streaming COCO shards (merged by finalize)
 ├── manifest*.jsonl            # per-image status (resume / shards)
 ├── stats.json                 # counts per producer / filter / class / split
 └── run_meta.json              # config, fingerprint, model sha256, versions
 ```
+
+`output.layout: images_first` gives the Ultralytics coco8-style tree instead:
+`images/train`, `labels/train`, `annotations/train.json`, `masks/train`. Ultralytics trains on both
+layouts, because it finds each label file by replacing `/images/` with `/labels/` in the image path.
 
 ## 🚀 Scaling out
 

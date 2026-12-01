@@ -42,7 +42,7 @@ from perceptra_train.pipeline.manifest import (
     in_shard,
     shard_tag,
 )
-from perceptra_train.writers.base import atomic_write_text
+from perceptra_train.writers.base import atomic_write_text, split_dir
 from perceptra_train.writers.visualization import save_visualization
 
 logger = logging.getLogger(__name__)
@@ -90,7 +90,9 @@ def build_writers(out_dir: Path, meta: dict[str, Any], tag: str) -> list[Any]:
     for spec in meta["formats"]:
         spec = dict(spec)
         cls = registry.get("writer", spec.pop("type"))
-        writers.append(cls(out_dir, meta["categories"], meta["task"], tag, **spec))
+        # run_meta files written before `layout` existed used images/{split}
+        layout = meta.get("layout", "images_first")
+        writers.append(cls(out_dir, meta["categories"], meta["task"], tag, layout=layout, **spec))
     return writers
 
 
@@ -116,6 +118,7 @@ class Runner:
             "fingerprint": self.cfg.fingerprint(),
             "created_at": datetime.now(timezone.utc).isoformat(),
             "task": self.task,
+            "layout": self.cfg.output.layout,
             "categories": self.categories,
             "formats": [{"type": f.type, **f.params} for f in self.cfg.output.formats],
             "splits": list(self.cfg.output.split),
@@ -267,7 +270,7 @@ class Runner:
         mode = self.cfg.output.link_images
         if mode == "none":
             return
-        dst = self.out / "images" / split / rec.flat_name
+        dst = split_dir(self.out, split, "images", self.cfg.output.layout) / rec.flat_name
         if dst.exists() or dst.is_symlink():
             return
         dst.parent.mkdir(parents=True, exist_ok=True)

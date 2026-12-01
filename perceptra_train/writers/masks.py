@@ -14,15 +14,16 @@ from perceptra_train.writers.base import Writer
 
 @register("writer", "masks")
 class MaskWriter(Writer):
-    """``masks/{split}/<stem>.png``: 0 = background, k = k-th instance (uint16).
-    ``semantic/{split}/<stem>.png``: 0 = background, c + 1 = category index (uint8).
+    """``{split}/masks/<stem>.png``: 0 = background, k = k-th instance (uint16).
+    ``{split}/semantic/<stem>.png``: 0 = background, c + 1 = category index (uint8).
+    (``masks/{split}/`` and ``semantic/{split}/`` with the ``images_first`` layout.)
 
     Larger instances are painted first so small objects stay visible on overlap.
     """
 
     def __init__(self, out_dir: Path, categories: list[str], task: str, shard_tag: str = "",
-                 instance: bool = True, semantic: bool = True) -> None:
-        super().__init__(out_dir, categories, task, shard_tag)
+                 layout: str = "split_first", instance: bool = True, semantic: bool = True) -> None:
+        super().__init__(out_dir, categories, task, shard_tag, layout)
         if task != "segment":
             raise ValueError("the 'masks' writer needs task: segment")
         self.instance, self.semantic = instance, semantic
@@ -42,10 +43,10 @@ class MaskWriter(Writer):
             sem[y0 : y0 + crop.shape[0], x0 : x0 + crop.shape[1]][crop] = int(inst.class_ids[i]) + 1
         stem = result.frame.record.stem
         if self.instance:
-            p = self.out_dir / "masks" / result.split / f"{stem}.png"
+            p = self.dir(result.split, "masks") / f"{stem}.png"
             p.parent.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(p), ids)
         if self.semantic:
-            p = self.out_dir / "semantic" / result.split / f"{stem}.png"
+            p = self.dir(result.split, "semantic") / f"{stem}.png"
             p.parent.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(p), sem)

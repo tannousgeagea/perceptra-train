@@ -71,6 +71,9 @@ class OutputConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     dir: Path
     task: Literal["detect", "segment"] = "segment"
+    # split_first: train/images + train/labels (Roboflow-style)
+    # images_first: images/train + labels/train (Ultralytics coco8-style)
+    layout: Literal["split_first", "images_first"] = "split_first"
     formats: list[WriterConfig] = Field(default_factory=lambda: [WriterConfig(type="yolo")])
     classes: list[str] | None = None  # fixes category order; default = order of appearance
     split: dict[str, float] = Field(default_factory=lambda: {"train": 1.0})
