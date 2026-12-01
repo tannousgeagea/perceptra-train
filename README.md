@@ -1,309 +1,166 @@
 # 🎯 PerceptraTrain
 
-**From Boxes to Masks, Automatically**
+**Training data from combinations of models**
 
-Convert object detection annotations to segmentation format for training
+PerceptraTrain builds detection and segmentation datasets in YOLO, COCO or PNG-mask format from a stack of models.
+
+- **Producers** propose instances: a segmentation or detection model, or existing labels.
+- **Filter models** remove what must not be in the data, for example a crane grab or a truck door that the segmenter also "finds".
+- **Rule filters** clean up the rest.
+- **Writers** emit the dataset.
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-[Quick Start](#quick-start) •
-[Installation](#installation) •
-[Examples](#examples) •
-[Documentation](#documentation)
-
-
-
----
+```
+images ─► decode (threads) ─► image-level filters (drop_image) ─► producers ─► merge (NMS)
+       ─► refiner (SAM: box → mask) ─► filters (model / rules, in order) ─► task adapt ─► writers
+```
 
 ## ✨ Features
 
-- 🔄 **Multi-Format Support**: YOLO ↔ COCO ↔ Binary Masks
-- 🚀 **Powered by SAM**: High-quality segmentation using Meta's Segment Anything
-- ⚡ **GPU Accelerated**: Process thousands of images quickly
-- 📊 **Quality Filtering**: Automatic confidence and area-based filtering
-- 🎨 **Visualizations**: See results immediately
-- 🔧 **Flexible API**: Both CLI and Python API
-
-## 🎯 Use Cases
-
-- ✅ Train YOLO segmentation models from detection datasets
-- ✅ Enhance COCO datasets with segmentation masks
-- ✅ Convert detection model predictions to segmentation
-- ✅ Generate pseudo-labels for semi-supervised learning
-- ✅ Data augmentation pipelines
+- **Model combinations.** Stack any number of producers and filter models. Each filter chooses an action:
+  - `drop_instance`: remove instances whose overlap (`ioa`/`iou`) with the filter's regions exceeds a threshold.
+  - `carve`: subtract the filter regions from the masks.
+  - `drop_image`: discard the whole frame.
+- **Precise filtering.** Filter boxes can be turned into masks with SAM (`refine:`). A crane box contains real waste between the grab tines; the grab's own mask does not.
+- **Tasks and formats.** `task: detect | segment`. Formats are `yolo`, `coco` (polygon or RLE) and `masks` (instance and semantic PNG). Detection boxes are re-derived from carved masks.
+- **Efficient.** Images are decoded once by a thread pool, and inference is batched. Masks are stored as tight per-instance crops, never `N×H×W`. Polygons are extracted and files written on a separate thread pool. COCO is streamed to JSONL parts and merged at the end, so memory stays flat.
+- **Robust.**
+  - A corrupt image or model failure is isolated to that image and recorded.
+  - Writes are atomic, and an interrupted run resumes where it stopped.
+  - `--shard i/N` enables multi-GPU and multi-node runs.
+  - Splits are deterministic and hash-based.
+  - A config fingerprint prevents mixing datasets in one directory.
+- **Auditable.** Visualisations show kept instances in class colours, removed ones in red with the reason, and filter detections in yellow. `stats.json` reports removals per filter. `run_meta.json` stores the config, the model sha256s and package versions.
+- **Pluggable.** Register your own source, producer, refiner, filter or writer with `@register(kind, name)` and reference it from YAML.
 
 ## 📦 Installation
 
 ```bash
-pip install perceptra-train
+pip install "perceptra-train[ultralytics]"   # YOLO producers/filters + SAM refiner via Ultralytics (AGPL-3.0)
+pip install "perceptra-train[sam]"           # perceptra-seg SAM backend (legacy box → mask path)
+pip install "perceptra-train[coco]"          # pycocotools for compressed RLE
+pip install "perceptra-train[all]"
 ```
 
-This automatically installs `segmentor[torch]` as a dependency.
+> **Breaking change (0.2):** `perceptra-seg` is no longer a core dependency. Install the `[sam]` extra for `DataGenerator`.
 
-## ⚡ Quick Start
+## ⚡ Quick start
 
-### Command Line
+```yaml
+# pipeline.yaml
+source: {type: folder, path: data/bunker_images}
+
+producers:
+  - {name: waste, type: ultralytics, weights: models/base.segment.pt, conf: 0.25, imgsz: 1024}
+
+filters:
+  - name: crane
+    type: model
+    model: {type: ultralytics, weights: models/CraneDetectionBunker_V11.pt, conf: 0.3}
+    classes: [crane]
+    refine: {type: ultralytics_sam, weights: mobile_sam.pt}   # grab box -> grab mask
+    max_region_frac: 0.5          # ignore implausible giant detections
+    action: drop_instance         # drop_instance | carve | drop_image
+    metric: ioa                   # share of the instance inside the crane region
+    threshold: 0.5
+    dilate_px: 10
+  - {type: area, min: 400}
+
+output:
+  dir: runs/waste_seg
+  task: segment                   # detect | segment
+  formats: [yolo, {type: coco, mask_format: polygon}]
+  split: {train: 0.8, val: 0.2}
+  visualize: 50
+
+runtime: {device: auto, batch_size: 8, workers: 4}
+```
 
 ```bash
-# COCO to COCO
-perceptra-train --images data/coco/train2017 \
-           --annotations data/coco/annotations/instances_train2017.json \
-           --output data/coco_seg/train2017 \
-           --input-format coco \
-           --output-format coco
-
-# YOLO to YOLO
-perceptra-train --images data/yolo/images/train \
-           --annotations data/yolo/labels/train \
-           --output data/yolo_seg/train \
-           --input-format yolo \
-           --output-format yolo
+perceptra-train inspect models/*.pt                     # task + class names of each model
+perceptra-train validate pipeline.yaml --load-models    # checks classes, task feasibility
+perceptra-train run pipeline.yaml                       # resumable
+perceptra-train run pipeline.yaml --set output.task=detect --output runs/waste_det
 ```
 
-### Python API
+Python:
 
 ```python
-from perceptra_train import DataGenerator
-
-# Initialize
-generator = DataGenerator(
-    segmentor_config={"model": "sam_v1", "device": "cuda"},
-    min_score_threshold=0.7,
-)
-
-# Process dataset
-stats = generator.process_dataset(
-    images_dir="data/images",
-    annotations_path="data/annotations.json",
-    output_dir="data/segmentation",
-    input_format="coco",
-    output_format="coco",
-)
-
-print(f"Generated {stats['successful_masks']} masks!")
-generator.close()
+from perceptra_train import run_pipeline
+stats = run_pipeline("pipeline.yaml", **{"runtime.limit": 100})
 ```
 
-### Context Manager (Recommended)
+A complete example is in [`examples/pipelines/bunker_waste_seg.yaml`](examples/pipelines/bunker_waste_seg.yaml).
+
+## 🧩 Building blocks
+
+| Kind | `type` | Notes |
+|---|---|---|
+| source | `folder` | recursive; `list_file` restricts it to a subset |
+| source | `coco`, `yolo` | existing detection labels, used by the `annotations` producer |
+| producer | `ultralytics` | YOLO detect / segment / OBB. `classes:` selects (`[a, b]`) or renames (`{a: x, b: null}`) classes |
+| producer | `annotations` | ground-truth boxes from a `coco`/`yolo` source |
+| refiner | `ultralytics_sam` | SAM / MobileSAM / SAM2. Each image is encoded once and all boxes are decoded together |
+| refiner | `perceptra_seg` | perceptra-seg `Segmentor` |
+| filter | `model` | `action`, `metric`, `threshold`, `classes`, `dilate_px`, `max_region_frac`, `min_score`, `refine`, `min_remaining_area/frac` |
+| filter | `score`, `area`, `classes`, `border`, `roi`, `aspect_ratio` | rule filters |
+| writer | `yolo`, `coco`, `masks` | `include_empty` keeps negative images (default on) |
+
+Further notes:
+- When there are several producers, add `merge: {iou: 0.6, class_agnostic: false}` for mask-aware NMS across them.
+- `task: segment` with a box-only producer requires a top-level `refiner:`. This is checked at build time.
+
+**Choosing a filter metric.** IoA is the fraction of the *instance* that lies inside the filter region. It is asymmetric on purpose: a grab touching the corner of a large object must not remove the object, but a "waste" mask that is mostly grab must go. Use `carve` when instances partly overlap the unwanted object and the rest is worth keeping.
+
+### Custom components
 
 ```python
-from perceptra_train import DataGenerator
+from perceptra_train import register, Instances
 
-with DataGenerator() as generator:
-    generator.process_dataset(
-        images_dir="data/images",
-        annotations_path="data/annotations.json",
-        output_dir="data/segmentation",
-        input_format="coco",
-        output_format="coco",
-    )
+@register("producer", "my_onnx")
+class MyModel:
+    task = "segment"
+    names = {0: "waste"}
+    def __init__(self, weights, device="auto"): ...
+    def predict(self, frames) -> list[Instances]: ...   # frames[i].image is BGR uint8
+    def close(self): ...
 ```
 
-## 📚 Examples
+## 📁 Output
 
-### Train YOLOv8 Segmentation
+```
+runs/waste_seg/
+├── images/{train,val}/        # symlinks (link_images: symlink|hardlink|copy|none)
+├── labels/{train,val}/*.txt   # yolo
+├── annotations/{train,val}.json   # coco (+ _parts/ streaming shards)
+├── masks/ semantic/           # masks writer
+├── data.yaml                  # ready for `yolo train data=...`
+├── visualizations/            # audit images
+├── manifest*.jsonl            # per-image status (resume / shards)
+├── stats.json                 # counts per producer / filter / class / split
+└── run_meta.json              # config, fingerprint, model sha256, versions
+```
+
+## 🚀 Scaling out
 
 ```bash
-# Step 1: Convert detection to segmentation
-perceptra-train --images datasets/train/images \
-           --annotations datasets/train/labels \
-           --output datasets/train_seg \
-           --input-format yolo \
-           --output-format yolo
-
-# Step 2: Train YOLO segmentation model
-yolo segment train data=datasets/train_seg/data.yaml model=yolov8n-seg.pt
+# 4 GPUs, one shard each
+for i in 0 1 2 3; do CUDA_VISIBLE_DEVICES=$i perceptra-train run p.yaml --shard $i/4 & done; wait
+perceptra-train finalize runs/waste_seg    # merges COCO parts + stats
 ```
 
-### From Detection Model to Segmentation
-
-```python
-from ultralytics import YOLO
-from perceptra_train import DataGenerator
-
-# Run detection model
-detector = YOLO("yolov8n.pt")
-detector.predict("unlabeled_images/", save_txt=True)
-
-# Convert to segmentation
-with DataGenerator() as generator:
-    generator.process_dataset(
-        images_dir="unlabeled_images",
-        annotations_path="runs/detect/predict/labels",
-        output_dir="segmentation_dataset",
-        input_format="yolo",
-        output_format="yolo",
-    )
-```
-
-### Batch Processing Multiple Datasets
+## 🔁 Legacy box → mask API
 
 ```python
 from perceptra_train import DataGenerator
-
-datasets = ["train", "val", "test"]
-
-with DataGenerator(
-    segmentor_config={"model": "sam_v1", "device": "cuda"}
-) as generator:
-    for split in datasets:
-        print(f"Processing {split}...")
-        generator.process_dataset(
-            images_dir=f"data/{split}/images",
-            annotations_path=f"data/{split}/annotations.json",
-            output_dir=f"data_seg/{split}",
-            input_format="coco",
-            output_format="coco",
-        )
+with DataGenerator({"model": "sam_v1", "device": "cuda"}, min_score_threshold=0.5, min_area=100) as gen:
+    stats = gen.process_dataset("images/", "annotations.json", "out/", input_format="coco", output_format="yolo")
 ```
 
-## 🔧 Configuration
-
-### perceptra-train Configuration
-
-```python
-generator = DataGenerator(
-    segmentor_config={
-        "model": "sam_v1",        # or "sam_v2"
-        "device": "cuda",         # or "cpu"
-        "precision": "fp16",      # "fp16", "bf16", or "fp32"
-        "encoder_variant": "vit_h",  # "vit_h", "vit_l", or "vit_b"
-    }
-)
-```
-
-### Quality Thresholds
-
-```python
-generator = DataGenerator(
-    min_score_threshold=0.7,  # Minimum mask confidence (0-1)
-    min_area=200,             # Minimum mask area in pixels
-)
-```
-
-## 📊 Input/Output Formats
-
-### COCO Format
-
-**Input (Detection):**
-- JSON file with bounding boxes
-- Format: `{"images": [...], "annotations": [{"bbox": [x, y, w, h], ...}]}`
-
-**Output (Segmentation):**
-- JSON file with polygon segmentation
-- Format: `{"annotations": [{"segmentation": [[x1, y1, x2, y2, ...]], ...}]}`
-
-### YOLO Format
-
-**Input (Detection):**
-- Text files with normalized coordinates
-- Format: `class_id x_center y_center width height`
-
-**Output (Segmentation):**
-- Text files with normalized polygon points
-- Format: `class_id x1 y1 x2 y2 x3 y3 ...`
-
-### Binary Masks
-
-**Output:**
-- PNG files for each object
-- Grayscale: 0 = background, 255 = object
-- Naming: `{image_name}_{object_index}.png`
-
-## 🚀 Performance
-
-Approximate speeds on RTX 4090 with SAM v1 (vit_h):
-
-| Image Size | Objects/Image | Speed (img/sec) |
-|------------|---------------|-----------------|
-| 640x480    | 5             | 6.5             |
-| 1280x720   | 10            | 3.2             |
-| 1920x1080  | 15            | 1.8             |
-
-**Tips for Speed:**
-- Use GPU: `device="cuda"`
-- Enable FP16: `precision="fp16"`
-- Use smaller model: `encoder_variant="vit_b"`
-- Disable visualizations: `save_visualizations=False`
-
-## 📁 Output Structure
-
-```
-output_dir/
-├── annotations.json          # COCO segmentation (if output_format="coco")
-├── labels/                   # YOLO segmentation (if output_format="yolo")
-│   ├── image1.txt
-│   └── image2.txt
-├── masks/                    # Binary masks (if output_format="masks")
-│   ├── image1_0.png
-│   └── image1_1.png
-└── visualizations/           # Visual inspection
-    ├── image1_seg.jpg
-    └── image2_seg.jpg
-```
-
-## 🔍 Quality Control
-
-PerceptraTrain automatically:
-- ✅ Filters masks by confidence score
-- ✅ Removes tiny masks (noise)
-- ✅ Validates polygon coordinates
-- ✅ Generates visualizations for inspection
-
-## 🛠️ Command Line Options
-
-```bash
-PerceptraTrain --help
-
-Options:
-  --images DIR              Directory containing images (required)
-  --annotations PATH        Path to annotations (required)
-  --output DIR              Output directory (required)
-  --input-format FORMAT     Input format: yolo, coco (default: coco)
-  --output-format FORMAT    Output format: yolo, coco, masks (default: coco)
-  --model MODEL             SAM model: sam_v1, sam_v2 (default: sam_v1)
-  --device DEVICE           Device: cuda, cpu (default: cuda)
-  --min-score FLOAT         Min confidence score (default: 0.5)
-  --min-area INT            Min mask area in pixels (default: 100)
-  --no-vis                  Don't save visualizations
-```
-
-## 📖 Documentation
-
-- [Quick Start Guide](docs/quickstart.md)
-- [API Reference](docs/api.md)
-- [Examples](examples/)
-- [Troubleshooting](docs/troubleshooting.md)
-
-## 🤝 Contributing
-
-Contributions welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md)
+`perceptra-train --images ... --annotations ... --output ...` still works and is routed to `perceptra-train convert`. Both now run on the pipeline: annotations producer → SAM refiner → score and area filters. The output uses the layout above.
 
 ## 📄 License
 
-Apache 2.0 - See [LICENSE](LICENSE)
-
-## 🙏 Acknowledgments
-
-- Built on [Segmentor](https://github.com/tannousgeagea/segmentor)
-- Powered by Meta's [Segment Anything Model (SAM)](https://segment-anything.com/)
-- Inspired by the need for easier segmentation dataset creation
-
-## 📞 Support
-
-- 🐛 Issues: [GitHub Issues](https://github.com/tannousgeagea/PerceptraTrain/issues)
-- 💬 Discussions: [GitHub Discussions](https://github.com/tannousgeagea/PerceptraTrain/discussions)
-- 📧 Email: support@example.com
-
----
-
-<div align="center">
-
-**Made with ❤️ for the Computer Vision community**
-
-[⭐ Star on GitHub](https://github.com/tannousgeagea/PerceptraTrain) • [📦 PyPI](https://pypi.org/project/PerceptraTrain/)
-
-</div>
-```
+Apache 2.0. See [LICENSE](LICENSE). The optional Ultralytics backend is AGPL-3.0.

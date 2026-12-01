@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "perceptra-train"
-version = "0.1.0"
-description = "Convert detection annotations to segmentation data automatically"
+version = "0.2.0"
+description = "Generate training data (YOLO / COCO, detection / segmentation) from combinations of models"
 authors = [
     {name = "Tannous Geagea", email = "tannousgeagea@hotmail.com"}
 ]
@@ -14,6 +14,9 @@ requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 keywords = [
     "segmentation",
+    "detection",
+    "pseudo-labeling",
+    "auto-labeling",
     "annotation",
     "yolo",
     "coco",
@@ -36,15 +39,21 @@ classifiers = [
 ]
 
 dependencies = [
-    "perceptra-seg[torch]>=0.1.1",  # Core segmentation engine
     "numpy>=1.24.0",
     "pillow>=10.0.0",
     "opencv-python>=4.8.0",
     "tqdm>=4.65.0",
     "pyyaml>=6.0",
+    "pydantic>=2.0",
 ]
 
 [project.optional-dependencies]
+# YOLO producers / filters and SAM refiners through Ultralytics (AGPL-3.0 licensed)
+ultralytics = ["ultralytics>=8.3.0"]
+# Legacy box -> mask path through perceptra-seg
+sam = ["perceptra-seg[torch]>=0.1.1"]
+# Compressed RLE for COCO masks
+coco = ["pycocotools>=2.0.7"]
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
@@ -58,7 +67,7 @@ docs = [
     "mkdocs-material>=9.4.0",
 ]
 all = [
-    "perceptra-train[dev,docs]",
+    "perceptra-train[ultralytics,sam,coco,dev,docs]",
 ]
 
 [project.scripts]
@@ -89,4 +98,4 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-addopts = "-v --cov=perceptra-train --cov-report=html --cov-report=term"
+addopts = "-v --cov=perceptra_train --cov-report=html --cov-report=term"

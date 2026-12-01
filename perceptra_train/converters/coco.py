@@ -1,83 +1,60 @@
-"""COCO format converter."""
+"""Legacy COCO helper (deprecated: use ``perceptra_train.sources.coco`` / ``writers.coco``)."""
+
+from __future__ import annotations
 
 import json
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 
 class COCOConverter:
-    """Handle COCO format conversions."""
-    
-    def load_annotations(
-        self, json_path: Path, images_dir: Path
-    ) -> dict[dict[str, Any], list[dict[str, Any]]]:
-        """Load COCO detection annotations and group by image."""
+    """Read COCO detection boxes and build COCO segmentation output (legacy API)."""
+
+    def load_annotations(self, json_path: Path, images_dir: Path) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+        """Return ``[(image_info, [box_info, ...]), ...]`` (boxes as x1, y1, x2, y2)."""
         with open(json_path) as f:
-            coco_data = json.load(f)
-        
-        images = {img["id"]: img for img in coco_data["images"]}
-        categories = {cat["id"]: cat["name"] for cat in coco_data["categories"]}
-        
-        grouped = {}
-        for ann in coco_data["annotations"]:
-            img_id = ann["image_id"]
-            img_info = images[img_id]
-            
-            if img_info not in grouped:
-                grouped[img_info] = []
-            
-            # Convert COCO bbox [x, y, w, h] to [x1, y1, x2, y2]
+            coco = json.load(f)
+        categories = {c["id"]: c["name"] for c in coco.get("categories", [])}
+        boxes: dict[Any, list[dict[str, Any]]] = defaultdict(list)
+        for ann in coco.get("annotations", []):
             x, y, w, h = ann["bbox"]
-            box = (int(x), int(y), int(x + w), int(y + h))
-            
-            grouped[img_info].append({
-                "box": box,
-                "category_id": ann["category_id"],
-                "class_name": categories.get(ann["category_id"], "unknown"),
-            })
-        
-        self.original_coco = coco_data
-        return grouped
-    
-    def init_output(self, image_annotations: dict) -> dict[str, Any]:
-        """Initialize COCO output structure."""
+            boxes[ann["image_id"]].append(
+                {
+                    "box": (int(x), int(y), int(x + w), int(y + h)),
+                    "category_id": ann["category_id"],
+                    "class_name": categories.get(ann["category_id"], "unknown"),
+                }
+            )
+        self.original_coco = coco
+        return [(img, boxes[img["id"]]) for img in coco.get("images", []) if boxes.get(img["id"])]
+
+    def init_output(self, *_: Any) -> dict[str, Any]:
         return {
-            "images": self.original_coco.get("images", []),
+            "images": [],
             "categories": self.original_coco.get("categories", []),
             "annotations": [],
             "info": self.original_coco.get("info", {}),
             "licenses": self.original_coco.get("licenses", []),
         }
-    
-    def add_results(
-        self,
-        output_data: dict[str, Any],
-        img_info: dict[str, Any],
-        results: list[dict[str, Any]],
-    ) -> None:
-        """Add segmentation results to COCO output."""
-        for result in results:
-            polygons = result["polygons"]
-            
-            # Flatten polygons for COCO format
-            segmentation = []
-            for poly in polygons:
-                flat_poly = [coord for point in poly for coord in point]
-                segmentation.append(flat_poly)
-            
-            x1, y1, x2, y2 = result["bbox"]
-            
-            output_data["annotations"].append({
-                "id": len(output_data["annotations"]) + 1,
-                "image_id": img_info["id"],
-                "category_id": result["category_id"],
-                "segmentation": segmentation,
-                "area": float(result["area"]),
-                "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
-                "iscrowd": 0,
-            })
-    
-    def save_output(self, output_data: dict[str, Any], output_path: Path) -> None:
-        """Save COCO annotations to file."""
+
+    def add_results(self, output: dict[str, Any], img_info: dict[str, Any], results: list[dict[str, Any]]) -> None:
+        if results and all(im["id"] != img_info["id"] for im in output["images"]):
+            output["images"].append(img_info)
+        for r in results:
+            x1, y1, x2, y2 = r["bbox"]
+            output["annotations"].append(
+                {
+                    "id": len(output["annotations"]) + 1,
+                    "image_id": img_info["id"],
+                    "category_id": r["category_id"],
+                    "segmentation": [[c for pt in poly for c in pt] for poly in r["polygons"]],
+                    "area": float(r["area"]),
+                    "bbox": [float(x1), float(y1), float(x2 - x1), float(y2 - y1)],
+                    "iscrowd": 0,
+                }
+            )
+
+    def save_output(self, output: dict[str, Any], output_path: Path) -> None:
         with open(output_path, "w") as f:
-            json.dump(output_data, f, indent=2)
+            json.dump(output, f)

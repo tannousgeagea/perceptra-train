@@ -1,26 +1,17 @@
 """
-PerceptraTrain - From Boxes to Masks, Automatically
-================================================
+PerceptraTrain - training data from combinations of models
+==========================================================
 
-Convert object detection annotations to segmentation format for training.
+Producers (segmentation / detection models, existing labels) propose instances,
+filter models (e.g. a crane-grab detector) remove unwanted objects, rule filters
+clean up, and writers emit YOLO / COCO / mask datasets.
 
-Quick Start:
+Quick start:
+    >>> from perceptra_train import run_pipeline
+    >>> stats = run_pipeline("pipeline.yaml")
+
+Legacy box -> mask API:
     >>> from perceptra_train import DataGenerator
-    >>> 
-    >>> generator = DataGenerator()
-    >>> generator.process_dataset(
-    ...     images_dir="data/images",
-    ...     annotations_path="data/annotations.json",
-    ...     output_dir="data/segmentation",
-    ...     input_format="coco",
-    ...     output_format="coco"
-    ... )
-    >>> generator.close()
-
-Supports:
-    - Input: YOLO, COCO detection formats
-    - Output: YOLO segmentation, COCO segmentation, binary masks
-    - Powered by SAM (Segment Anything Model)
 """
 
 from perceptra_train.__version__ import (
@@ -31,10 +22,21 @@ from perceptra_train.__version__ import (
     __url__,
     __version__,
 )
-from perceptra_train.generator import DataGenerator
+from perceptra_train.core import Frame, ImageRecord, ImageResult, Instances, register
+from perceptra_train.generator import DataGenerator  # perceptra-seg is imported on instantiation
+from perceptra_train.pipeline import PipelineConfig, build_pipeline, finalize, run_pipeline
 
 __all__ = [
     "DataGenerator",
+    "Frame",
+    "ImageRecord",
+    "ImageResult",
+    "Instances",
+    "PipelineConfig",
+    "build_pipeline",
+    "finalize",
+    "register",
+    "run_pipeline",
     "__version__",
     "__author__",
     "__email__",

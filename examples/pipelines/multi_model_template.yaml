@@ -1,0 +1,59 @@
+# Template: every building block in one pipeline. Replace the weights with your models
+# (perceptra-train inspect <weights> prints their task and class names).
+
+source:
+  type: folder
+  path: data/images
+  # list_file: data/subset.txt        # optional curated subset
+
+producers:
+  # a generic segmenter: keep 'waste', rename 'bag' -> 'plastic_bag', drop everything else
+  - name: segmenter
+    type: ultralytics
+    weights: models/generic.seg.pt
+    conf: 0.25
+    imgsz: 1024
+    classes: {waste: waste, bag: plastic_bag}
+  # a specialised detector (boxes only) -> needs the refiner below for task: segment
+  - name: impurity_det
+    type: ultralytics
+    weights: models/impurity.det.pt
+    conf: 0.4
+    classes: [plastic_bag, gas_bottle]
+
+merge: {iou: 0.6, class_agnostic: false, use_masks: true}   # de-duplicate across producers
+
+refiner:                                # box -> mask for box-only instances
+  type: ultralytics_sam
+  weights: sam2.1_b.pt
+
+filters:
+  # image-level: frames with an open truck door are skipped before any producer runs
+  - name: truck_door
+    type: model
+    model: {type: ultralytics, weights: models/truck_door.det.pt, conf: 0.5}
+    action: drop_image
+  # instance-level: carve the crane grab out of overlapping masks
+  - name: crane
+    type: model
+    model: {type: ultralytics, weights: models/crane.det.pt, conf: 0.3}
+    classes: [crane]
+    refine: {type: ultralytics_sam, weights: sam2.1_b.pt}
+    max_region_frac: 0.5
+    action: carve
+    dilate_px: 8
+    min_remaining_frac: 0.3
+  - {type: roi, polygon: [[0.15, 0.0], [0.95, 0.0], [0.95, 1.0], [0.15, 1.0]], min_ioa: 0.5}
+  - {type: border, margin: 2, sides: [left, right]}
+  - {type: area, min: 0.0002, relative: true}
+  - {type: score, min: 0.3}
+
+output:
+  dir: runs/multi_model
+  task: segment
+  classes: [waste, plastic_bag, gas_bottle]   # fixed category order
+  formats: [yolo, {type: coco, mask_format: rle}, masks]
+  split: {train: 0.8, val: 0.1, test: 0.1}
+  visualize: 100
+
+runtime: {device: auto, batch_size: 8, workers: 8, write_workers: 4}

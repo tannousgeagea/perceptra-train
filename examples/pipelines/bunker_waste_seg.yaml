@@ -1,0 +1,60 @@
+# Waste segmentation dataset from a generic segmenter, cleaned with a crane detector.
+#
+#   perceptra-train validate examples/pipelines/bunker_waste_seg.yaml --load-models
+#   perceptra-train run examples/pipelines/bunker_waste_seg.yaml
+#
+# Relative input paths are resolved against this file's directory when they exist there.
+
+name: bunker-waste-seg
+
+source:
+  type: folder
+  path: /home/tannous/Desktop/projects/datasets/images
+
+producers:
+  - name: waste
+    type: ultralytics
+    weights: /home/tannous/Desktop/projects/datasets/models/base.segment.pt
+    conf: 0.25
+    imgsz: 1024
+    # classes: {waste: waste}       # rename / select model classes (null drops a class)
+
+filters:
+  # The segmenter also "finds" the crane grab: remove waste masks that are mostly grab.
+  - name: crane
+    type: model
+    model:
+      type: ultralytics
+      weights: /home/tannous/Desktop/projects/datasets/models/CraneDetectionBunker_V11.pt
+      conf: 0.3
+      imgsz: 640
+    classes: [crane]
+    # A grab box also contains real waste between the tines: turn each crane box into
+    # the grab's own mask with SAM so only what is really grab gets removed.
+    # (mobile_sam.pt is downloaded by Ultralytics on first use; sam2.1_b.pt is more precise.)
+    refine:
+      type: ultralytics_sam
+      weights: mobile_sam.pt
+    max_region_frac: 0.5            # a grab never fills half the frame: ignore such detections
+    action: drop_instance           # drop_instance | carve | drop_image
+    metric: ioa                     # share of the waste mask inside the crane region
+    threshold: 0.5
+    dilate_px: 10                   # safety band around the grab mask
+  - type: area
+    min: 400                        # pixels
+
+output:
+  dir: runs/bunker_waste_seg
+  task: segment                     # detect | segment
+  formats:
+    - yolo
+    - type: coco
+      mask_format: polygon          # polygon | rle
+  split: {train: 0.8, val: 0.2}
+  seed: 0
+  visualize: 50                     # audit images with kept (colour) / removed (red) instances
+
+runtime:
+  device: auto
+  batch_size: 4
+  workers: 4

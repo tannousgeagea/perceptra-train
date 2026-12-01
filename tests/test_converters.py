@@ -1,111 +1,75 @@
-"""Tests for format converters."""
+"""Sources (COCO / YOLO ground truth) and legacy converter helpers."""
 
 import json
-import tempfile
-from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
-from PIL import Image
 
 from perceptra_train.converters.coco import COCOConverter
 from perceptra_train.converters.yolo import YOLOConverter
+from perceptra_train.core.types import Frame
+from perceptra_train.models.annotations import AnnotationProducer
+from perceptra_train.sources.coco import COCOSource
+from perceptra_train.sources.yolo import YOLOSource
 
 
-def test_coco_converter_load():
-    """Test COCO converter loading."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmpdir = Path(tmpdir)
-        
-        # Create test annotation
-        coco_data = {
-            "images": [
-                {"id": 1, "file_name": "test.jpg", "height": 480, "width": 640}
-            ],
-            "categories": [
-                {"id": 1, "name": "cat"}
-            ],
-            "annotations": [
-                {
-                    "id": 1,
-                    "image_id": 1,
-                    "category_id": 1,
-                    "bbox": [100, 100, 200, 200],
-                    "area": 40000,
-                    "iscrowd": 0
-                }
-            ]
-        }
-        
-        ann_path = tmpdir / "annotations.json"
-        with open(ann_path, "w") as f:
-            json.dump(coco_data, f)
-        
-        # Create test image
-        images_dir = tmpdir / "images"
-        images_dir.mkdir()
-        img = np.zeros((480, 640, 3), dtype=np.uint8)
-        Image.fromarray(img).save(images_dir / "test.jpg")
-        
-        # Test loading
-        converter = COCOConverter()
-        grouped = converter.load_annotations(ann_path, images_dir)
-        
-        assert len(grouped) == 1
-        for img_info, boxes in grouped.items():
-            assert img_info["file_name"] == "test.jpg"
-            assert len(boxes) == 1
-            assert boxes[0]["box"] == (100, 100, 300, 300)  # Converted to x1,y1,x2,y2
+@pytest.fixture
+def coco_dataset(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    cv2.imwrite(str(images / "a.jpg"), np.zeros((480, 640, 3), np.uint8))
+    cv2.imwrite(str(images / "b.jpg"), np.zeros((480, 640, 3), np.uint8))
+    data = {
+        "images": [{"id": 1, "file_name": "a.jpg", "height": 480, "width": 640},
+                   {"id": 2, "file_name": "b.jpg", "height": 480, "width": 640}],
+        "categories": [{"id": 3, "name": "cat"}, {"id": 7, "name": "dog"}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 7, "bbox": [100, 100, 200, 200],
+                         "area": 40000, "iscrowd": 0}],
+    }
+    ann = tmp_path / "ann.json"
+    ann.write_text(json.dumps(data))
+    return images, ann
 
 
-def test_yolo_converter_save():
-    """Test YOLO converter saving."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmpdir = Path(tmpdir)
-        
-        # Create test results
-        results = [
-            {
-                "category_id": 0,
-                "polygons": [[(100, 100), (200, 100), (200, 200), (100, 200)]],
-                "mask": np.zeros((480, 640), dtype=np.uint8),
-                "score": 0.9,
-                "area": 10000,
-                "bbox": (100, 100, 200, 200),
-                "class_name": "object"
-            }
-        ]
-        
-        output_path = tmpdir / "test.txt"
-        image_shape = (480, 640, 3)
-        
-        converter = YOLOConverter()
-        converter.save_results(output_path, results, image_shape)
-        
-        # Check file exists and has content
-        assert output_path.exists()
-        
-        with open(output_path) as f:
-            content = f.read()
-            assert content.startswith("0 ")  # Class ID
-            parts = content.split()
-            assert len(parts) >= 5  # Class + at least 2 points
+def test_coco_source_and_annotation_producer(coco_dataset):
+    images, ann = coco_dataset
+    src = COCOSource(ann, images)
+    recs = list(src)
+    assert [r.key for r in recs] == ["a.jpg", "b.jpg"]
+    assert src.category_names == ["cat", "dog"]
+    prod = AnnotationProducer(src)
+    out = prod.predict([Frame(r, cv2.imread(str(r.path))) for r in recs])
+    np.testing.assert_array_equal(out[0].boxes, [[100, 100, 300, 300]])
+    assert out[0].class_ids.tolist() == [1] and len(out[1]) == 0
 
 
-# ============================================================================
-# File: tests/conftest.py
-# ============================================================================
+def test_yolo_source_denormalised_by_producer(tmp_path):
+    images, labels = tmp_path / "images", tmp_path / "labels"
+    images.mkdir()
+    labels.mkdir()
+    cv2.imwrite(str(images / "x.png"), np.zeros((100, 200, 3), np.uint8))
+    (labels / "x.txt").write_text("2 0.5 0.5 0.5 0.2\n")
+    src = YOLOSource(images, labels)
+    assert src.category_names == ["class_0", "class_1", "class_2"]
+    rec = next(iter(src))
+    inst = AnnotationProducer(src).predict([Frame(rec, cv2.imread(str(rec.path)))])[0]
+    np.testing.assert_allclose(inst.boxes, [[50, 40, 150, 60]])
+    assert inst.class_ids.tolist() == [2]
 
-"""Pytest configuration and fixtures."""
 
-import pytest
+def test_legacy_coco_converter(coco_dataset):
+    images, ann = coco_dataset
+    grouped = COCOConverter().load_annotations(ann, images)
+    assert len(grouped) == 1
+    img_info, boxes = grouped[0]
+    assert img_info["file_name"] == "a.jpg"
+    assert boxes[0]["box"] == (100, 100, 300, 300) and boxes[0]["class_name"] == "dog"
 
 
-def pytest_configure(config):
-    """Configure pytest."""
-    config.addinivalue_line(
-        "markers", "slow: marks tests as slow (deselect with '-m \"not slow\"')"
-    )
-    config.addinivalue_line(
-        "markers", "gpu: marks tests that require GPU"
-    )
+def test_legacy_yolo_converter_save(tmp_path):
+    results = [{"category_id": 0, "polygons": [[(100, 100), (200, 100), (200, 200), (100, 200)]]}]
+    out = tmp_path / "t.txt"
+    YOLOConverter().save_results(out, results, (480, 640, 3))
+    parts = out.read_text().split()
+    assert parts[0] == "0" and len(parts) == 9
